@@ -1,0 +1,24 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "S"]
+ignore = [
+    "E501",  # Long UI translation & log strings are intentionally readable
+    "S101",  # Allowed in tests via per-file-ignores
+    "S110",  # Explicit best-effort cleanup blocks
+    "S112",  # Explicit loop fallbacks
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["S101", "S105", "S106", "S108"]
+
+[tool.bandit]
+targets = ["app", "main.py"]
+exclude_dirs = ["tests", ".venv", "dist", "build"]
+skips = ["B110"]

@@ -1,0 +1,9 @@
+-r requirements.txt
+pytest>=8.2.0
+pytest-qt>=4.4.0
+pyinstaller>=6.10.0
+trustme>=1.1.0
+ruff>=0.6.0
+bandit>=1.7.9
+pip-audit>=2.7.3
+PyYAML>=6.0.1

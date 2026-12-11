@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Pre-Release Quality, Security & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install headless Qt system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run Ruff, Bandit, pip-audit, and pytest
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ruff check app main.py tests
+          bandit -c pyproject.toml -r app main.py -ll
+          pip-audit -r requirements.txt
+          pip-audit -r requirements-dev.txt
+          pytest -v
+
+  build-windows:
+    name: Build Windows Release Archive
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run pytest on Windows
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest -v
+
+      - name: Build Windows executable
+        run: pyinstaller --noconfirm --clean build/hostark.spec
+
+      - name: Verify & zip Windows release
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$') { throw "Invalid release tag: $tag" }
+          $dir = "dist\HostArk"
+          if (-not (Test-Path "$dir\HostArk.exe")) { throw "Missing EXE" }
+          $cacert = Get-ChildItem -Path $dir -Recurse -Filter "cacert.pem"
+          if (-not $cacert) { throw "Missing bundled certifi cacert.pem" }
+          $leaked = Get-ChildItem -Path $dir -Recurse -Include "*.db","*.env","*.key","*crash.log*"
+          if ($leaked) { throw "Sensitive file detected in Windows artifact" }
+          New-Item -ItemType Directory -Force -Path release_assets | Out-Null
+          $zipPath = "release_assets\HostArk-$tag-windows-x64.zip"
+          Compress-Archive -Path "$dir\*" -DestinationPath $zipPath -Force
+
+      - name: Upload Windows release asset
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-asset
+          path: release_assets/*.zip
+
+  build-macos:
+    name: Build macOS Release Archive
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run pytest on macOS
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest -v
+
+      - name: Build macOS .app bundle
+        run: pyinstaller --noconfirm --clean build/hostark.spec
+
+      - name: Verify & zip macOS release
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          TAG="${RELEASE_TAG}"
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$ ]]; then
+            echo "ERROR: Invalid release tag: ${TAG}"
+            exit 1
+          fi
+          test -d "dist/HostArk.app"
+          find "dist/HostArk.app" -name "cacert.pem" | grep -q "cacert.pem"
+          if find "dist/HostArk.app" \( -name "*.db" -o -name "*.env" -o -name "*.key" -o -name "crash.log" \) | grep -q .; then
+            echo "ERROR: Sensitive file detected in macOS artifact"
+            exit 1
+          fi
+          mkdir -p release_assets
+          ditto -c -k --sequesterRsrc --keepParent \
+            "dist/HostArk.app" \
+            "release_assets/HostArk-${TAG}-macos.zip"
+
+      - name: Upload macOS release asset
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-asset
+          path: release_assets/*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: release_assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release_assets
+        run: sha256sum *.zip > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$ ]]; then
+            echo "ERROR: Invalid release tag: ${RELEASE_TAG}"
+            exit 1
+          fi
+          gh release create "${RELEASE_TAG}" \
+            release_assets/*.zip \
+            release_assets/SHA256SUMS.txt \
+            --title "HostArk ${RELEASE_TAG}" \
+            --generate-notes

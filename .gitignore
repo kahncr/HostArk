@@ -1,0 +1,36 @@
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# PyInstaller build outputs (keep build/*.spec and scripts)
+dist/
+build/HostArk/
+build/hostark/
+*.egg-info/
+
+# Local runtime data, backups, credentials & logs (NEVER commit!)
+Backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+*.pem
+*.key
+*.zip
+known_hosts
+.env
+.env.*
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
