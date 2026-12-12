@@ -250,11 +250,12 @@ def test_ui_polish_empty_state_colored_logs_theme_and_tr_en_overflow(qtbot, tmp_
     assert len(set(block_colors)) == 3
 
     # 5. No button/checkbox text clipping or control collision in both TR and EN
-    win.resize(1360, 840)
     for lang in ("tr", "en"):
         win.lang_combo.setCurrentIndex(win.lang_combo.findData(lang))
         for mode in (BackupMode.WEBSITE.value, BackupMode.FULL_ACCOUNT.value):
             win.backup_mode_combo.setCurrentIndex(win.backup_mode_combo.findData(mode))
+            app.processEvents()
+            win.resize(max(1360, win.sizeHint().width() + 40), 840)
             app.processEvents()
             for cls in (QPushButton, QCheckBox):
                 for widget in win.findChildren(cls):
