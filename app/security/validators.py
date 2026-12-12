@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from app.api.errors import IntegrityVerificationError, ValidationError
+from app.config import UNKNOWN_WHM_VERSION
 
 # Strict allowlist patterns to prevent command injection and path traversal
 _CPANEL_USER_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -25,6 +26,7 @@ _FULL_BACKUP_ARCHIVE_RE = re.compile(
 )
 _SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _DISK_SIZE_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*([KMGTP]?B?)\s*$", re.IGNORECASE)
+_WHM_VERSION_RE = re.compile(r"^\d+(?:\.\d+){1,4}(?:[-._A-Za-z0-9]{0,20})?(?:\s+\(build\s+\d+\))?$")
 
 _HTML_OR_ERROR_PREFIXES = (
     "<!doctype html",
@@ -582,3 +584,15 @@ def format_duration(seconds: float | None) -> str:
     if hours > 0:
         return f"{hours:02d}:{minutes:02d}:{secs:02d}"
     return f"{minutes:02d}:{secs:02d}"
+
+
+def normalize_whm_version(raw: Any) -> str:
+    """Sanitize a detected WHM/cPanel version string or return `Unknown`."""
+    if raw is None or isinstance(raw, (bool, dict, list, tuple, set)):
+        return UNKNOWN_WHM_VERSION
+    text = str(raw).strip()
+    if not text or text.lower() in ("unknown", "none", "null", "n/a", "-"):
+        return UNKNOWN_WHM_VERSION
+    if not _WHM_VERSION_RE.match(text):
+        return UNKNOWN_WHM_VERSION
+    return text

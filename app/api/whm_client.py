@@ -45,11 +45,12 @@ from app.api.errors import (
     WHMPermissionError,
     WHMTLSVerificationError,
 )
-from app.config import DEFAULT_COMPRESS_TIMEOUT, DEFAULT_HTTP_TIMEOUT
+from app.config import DEFAULT_COMPRESS_TIMEOUT, DEFAULT_HTTP_TIMEOUT, UNKNOWN_WHM_VERSION
 from app.models import PrivilegeInfo, ServerConfig, SiteInfo
 from app.security.logging_utils import redact_secrets, register_secret_for_redaction
 from app.security.validators import (
     normalize_and_validate_host,
+    normalize_whm_version,
     parse_disk_usage_mb,
     validate_cpanel_username,
     validate_database_name,
@@ -284,6 +285,26 @@ class WHMClient:
                     merged[entry.strip()] = True
         return merged
 
+    def get_whm_version(self) -> str:
+        """Auto-detect the WHM/cPanel version via WHM API 1 `version`; return `Unknown` on any failure."""
+        try:
+            ver_resp = self.call_whm("version")
+            raw_ver: Any = None
+            if isinstance(ver_resp, dict):
+                data_node = ver_resp.get("data")
+                if isinstance(data_node, dict) and "version" in data_node:
+                    raw_ver = data_node.get("version")
+                elif "version" in ver_resp:
+                    raw_ver = ver_resp.get("version")
+            return normalize_whm_version(raw_ver)
+        except Exception as exc:
+            logger.warning(
+                "WHM/cPanel sürüm tespiti başarısız oldu (%s): %s",
+                self.host,
+                redact_secrets(str(exc)),
+            )
+            return UNKNOWN_WHM_VERSION
+
     def get_privileges(self) -> PrivilegeInfo:
         """Detect Root vs Reseller role and check required WHM ACL privileges."""
         priv_resp = self.call_whm("myprivs")
@@ -291,19 +312,22 @@ class WHMClient:
         is_root = privs.get("all", False)
         role_label = "Root" if is_root else "Reseller"
 
-        whm_version = ""
+        whm_version = self.get_whm_version()
         hostname = self.host
         try:
-            ver_resp = self.call_whm("version")
-            whm_version = str(ver_resp.get("data", {}).get("version", ""))
-        except WHMError:
-            pass
-
-        try:
             host_resp = self.call_whm("gethostname")
-            hostname = str(host_resp.get("data", {}).get("hostname") or self.host)
-        except WHMError:
-            pass
+            if isinstance(host_resp, dict):
+                data_node = host_resp.get("data")
+                if isinstance(data_node, dict) and data_node.get("hostname"):
+                    hostname = str(data_node["hostname"])
+                elif host_resp.get("hostname"):
+                    hostname = str(host_resp["hostname"])
+        except Exception as exc:
+            logger.warning(
+                "WHM hostname bilgisi alınamadı (%s): %s",
+                self.host,
+                redact_secrets(str(exc)),
+            )
 
         missing_required: list[str] = []
         warnings: list[str] = []

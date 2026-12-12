@@ -139,7 +139,7 @@ def test_main_window_controls_selection_filtering_and_progress_bars(qtbot, tmp_p
 
     hist_dlg = HistoryDialog(db=db, parent=win)
     qtbot.addWidget(hist_dlg)
-    assert hist_dlg.table.columnCount() == 9
+    assert hist_dlg.table.columnCount() == 10
     assert hist_dlg.windowTitle() == "Backup History (SQLite)"
 
     # Restore TR cleanly

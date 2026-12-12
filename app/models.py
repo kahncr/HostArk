@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from app.config import UNKNOWN_WHM_VERSION
+
 
 class TransportMode(str, Enum):
     """Backup transport strategy."""
@@ -112,7 +114,7 @@ class PrivilegeInfo:
     is_root: bool
     role_label: str  # "Root" or "Reseller"
     privileges: dict[str, bool] = field(default_factory=dict)
-    whm_version: str = ""
+    whm_version: str = UNKNOWN_WHM_VERSION
     hostname: str = ""
     missing_required_acls: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -185,6 +187,7 @@ class SiteBackupResult:
     finished_at: str = ""
     duration_seconds: float = 0.0
     transport_used: str = ""
+    whm_version: str = UNKNOWN_WHM_VERSION
     error_message: str = ""
     warnings: list[str] = field(default_factory=list)
     verified: bool = False
@@ -228,4 +231,5 @@ class BackupHistoryRecord:
     finished_at: str
     duration_seconds: float
     error_message: str
+    whm_version: str = UNKNOWN_WHM_VERSION
     extra: dict[str, Any] = field(default_factory=dict)

@@ -9,6 +9,7 @@ from pathlib import Path
 APP_NAME = "HostArk"
 APP_SLUG = "hostark"
 APP_VERSION = "1.0.0"
+UNKNOWN_WHM_VERSION = "Unknown"
 KEYRING_SERVICE_NAME = "com.hostark.credentials"
 
 DEFAULT_WHM_PORT = 2087

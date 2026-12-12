@@ -94,6 +94,41 @@ Backups/
 
 ---
 
+## Compatibility & Tested Environments
+
+HostArk keeps a strict boundary between **real-world server verification** and **automated mock test coverage**. Untested WHM/cPanel versions and untested server configurations are never claimed as verified.
+
+### Real-World Tested Environments
+
+| WHM / cPanel Version | Account Type | Connection Method | Verified Backup Mode | Verification Type |
+| --- | --- | --- | --- | --- |
+| `11.134.x` (`WHM 134`) | `Reseller` | `WHM API 1 + cPanel UAPI / SSO` (`HTTPS`, strict TLS) | `Website Backup` (`public_html` + SQL) | **Real server test** |
+
+### Automated Mock Test Coverage
+
+The following scenarios are tested **only against local HTTP mock servers (`httpx.MockTransport`) and offline stubs** — they are **not** verified against live production servers:
+
+| Scenario / Simulated Version | Simulated Account / Mode | Verification Type | Notes |
+| --- | --- | --- | --- |
+| `11.124.0.10`, `11.134.0.78`, build-suffix variants | `Reseller` & `Root` (`Website Backup`) | Automated mock test | Verifies version parsing, privilege detection, and backup flow |
+| `Unknown` fallback (`404`, HTTP error, timeout, invalid JSON) | `Reseller` (`Website Backup`) | Automated mock test | Verifies safe fallback to `Unknown` without crashing |
+| Full cPanel Account Backup (`.tar.gz`) | Mock `Reseller` & `Root` (`cPanel UAPI`) | Automated mock test | Verifies completion polling, ownership check, SHA-256, and cleanup |
+| SSH fallback & SQL compression | Local SSH mock / local `.sql.gz` | Automated mock test | Verifies path validation, `.sql.gz` header, and manifest generation |
+
+### Untested Versions & Verification Policy
+
+- **Untested WHM/cPanel versions** (such as `11.110`, `11.118`, `11.120`, `11.126`, or future releases) are **not verified** and are **not claimed as supported** until tested in a real environment.
+- **Not tested on a live server:** `Root` WHM accounts, `SSH + WHM API` transport mode, and live `Full Account Backup (.tar.gz)` have only been exercised with mock tests and have not yet been verified on a live hosting server.
+- No live server hostnames, IP addresses, customer domains, or credentials are included in documentation or test fixtures.
+
+### Automatic Version Detection & `Unknown` Fallback
+
+- During connection tests, account listing, and backup runs, HostArk automatically queries WHM API 1 (`/json-api/version`) to record the server's WHM/cPanel version.
+- The detected version is saved in SQLite backup history (`backup_runs` and `site_backups`), `backup_manifest.json` (`site.whm_cpanel_version`), `RESTORE.txt`, and the Backup History table.
+- If version detection fails (network timeout, API error, restricted permissions, or unexpected payload), the application does **not** crash and records `Unknown` instead.
+
+---
+
 ## Security Highlights
 
 - **Enforced TLS Verification:** HTTPS certificate verification (`certifi` or custom trusted CA bundle) is strictly enforced and **cannot be disabled**.

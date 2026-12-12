@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from app.config import get_database_path, harden_file_permissions
+from app.config import UNKNOWN_WHM_VERSION, get_database_path, harden_file_permissions
 from app.models import (
     BackupHistoryRecord,
     BackupStatus,
@@ -21,6 +21,7 @@ from app.models import (
     SiteBackupResult,
     TransportMode,
 )
+from app.security.validators import normalize_whm_version
 
 
 def _local_now_str() -> str:
@@ -76,6 +77,7 @@ class DatabaseRepository:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     server_id INTEGER,
                     server_name TEXT NOT NULL,
+                    whm_version TEXT NOT NULL DEFAULT 'Unknown',
                     scope TEXT NOT NULL,
                     concurrency INTEGER NOT NULL DEFAULT 1,
                     target_dir TEXT NOT NULL,
@@ -94,6 +96,7 @@ class DatabaseRepository:
                     run_id INTEGER NOT NULL,
                     server_id INTEGER,
                     server_name TEXT NOT NULL,
+                    whm_version TEXT NOT NULL DEFAULT 'Unknown',
                     domain TEXT NOT NULL,
                     username TEXT NOT NULL,
                     scope TEXT NOT NULL,
@@ -122,7 +125,18 @@ class DatabaseRepository:
                 );
                 """
             )
+            self._migrate_schema(cur)
             self._conn.commit()
+
+    @staticmethod
+    def _migrate_schema(cur: sqlite3.Cursor) -> None:
+        """Add `whm_version` column cleanly when opening pre-existing SQLite databases."""
+        for table in ("backup_runs", "site_backups"):
+            cols = {row["name"] for row in cur.execute(f"PRAGMA table_info({table})").fetchall()}
+            if "whm_version" not in cols:
+                cur.execute(
+                    f"ALTER TABLE {table} ADD COLUMN whm_version TEXT NOT NULL DEFAULT 'Unknown'"
+                )
 
     def close(self) -> None:
         with self._lock:
@@ -262,10 +276,21 @@ class DatabaseRepository:
 
     def update_server_test_info(self, server_id: int, role: str, whm_version: str) -> None:
         now = _local_now_str()
+        ver = normalize_whm_version(whm_version)
         with self._lock:
             self._conn.execute(
                 "UPDATE servers SET detected_role = ?, whm_version = ?, last_tested_at = ?, updated_at = ? WHERE id = ?",
-                (role, whm_version, now, now, server_id),
+                (role, ver, now, now, server_id),
+            )
+            self._conn.commit()
+
+    def update_server_version(self, server_id: int, whm_version: str) -> None:
+        now = _local_now_str()
+        ver = normalize_whm_version(whm_version)
+        with self._lock:
+            self._conn.execute(
+                "UPDATE servers SET whm_version = ?, updated_at = ? WHERE id = ? AND (? != ? OR whm_version = '')",
+                (ver, now, server_id, ver, UNKNOWN_WHM_VERSION),
             )
             self._conn.commit()
 
@@ -280,20 +305,27 @@ class DatabaseRepository:
         concurrency: int,
         target_dir: str,
         total_sites: int,
+        whm_version: str = UNKNOWN_WHM_VERSION,
     ) -> int:
         now = _local_now_str()
+        ver = normalize_whm_version(whm_version)
         with self._lock:
             cur = self._conn.execute(
                 """
                 INSERT INTO backup_runs (
-                    server_id, server_name, scope, concurrency, target_dir,
+                    server_id, server_name, whm_version, scope, concurrency, target_dir,
                     total_sites, status, started_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (server_id, server_name, scope, concurrency, target_dir, total_sites, "Çalışıyor", now),
+                (server_id, server_name, ver, scope, concurrency, target_dir, total_sites, "Çalışıyor", now),
             )
             self._conn.commit()
             return int(cur.lastrowid)
+
+    def get_backup_run(self, run_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM backup_runs WHERE id = ?", (int(run_id),)).fetchone()
+            return dict(row) if row is not None else None
 
     def finish_backup_run(
         self,
@@ -327,7 +359,9 @@ class DatabaseRepository:
         scope: str,
         result: SiteBackupResult,
     ) -> int:
+        ver = normalize_whm_version(result.whm_version)
         extra: dict[str, Any] = {
+            "whm_version": ver,
             "backup_mode": result.backup_mode.value,
             "public_html_zip": result.public_html_zip,
             "public_html_size": result.public_html_size,
@@ -347,15 +381,16 @@ class DatabaseRepository:
             cur = self._conn.execute(
                 """
                 INSERT INTO site_backups (
-                    run_id, server_id, server_name, domain, username,
+                    run_id, server_id, server_name, whm_version, domain, username,
                     scope, status, backup_path, bytes_downloaded, database_count,
                     started_at, finished_at, duration_seconds, error_message, extra_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run_id,
                     server_id,
                     server_name,
+                    ver,
                     result.site.domain,
                     result.site.username,
                     scope,
@@ -413,11 +448,11 @@ class DatabaseRepository:
                 """
                 SELECT * FROM site_backups
                 WHERE (? IS NULL OR server_id = ?)
-                  AND (? = '' OR domain LIKE ? OR username LIKE ? OR status LIKE ? OR error_message LIKE ?)
+                  AND (? = '' OR domain LIKE ? OR username LIKE ? OR status LIKE ? OR error_message LIKE ? OR whm_version LIKE ?)
                 ORDER BY id DESC
                 LIMIT ?
                 """,
-                (server_id, server_id, query_text, like, like, like, like, lim),
+                (server_id, server_id, query_text, like, like, like, like, like, lim),
             ).fetchall()
 
         records: list[BackupHistoryRecord] = []
@@ -426,6 +461,8 @@ class DatabaseRepository:
                 extra = json.loads(r["extra_json"] or "{}")
             except json.JSONDecodeError:
                 extra = {}
+            col_ver = r["whm_version"] if "whm_version" in r.keys() else ""
+            raw_ver = col_ver if (col_ver and col_ver != UNKNOWN_WHM_VERSION) else (extra.get("whm_version") or col_ver)
             records.append(
                 BackupHistoryRecord(
                     id=int(r["id"]),
@@ -443,6 +480,7 @@ class DatabaseRepository:
                     finished_at=r["finished_at"],
                     duration_seconds=float(r["duration_seconds"]),
                     error_message=r["error_message"],
+                    whm_version=normalize_whm_version(raw_ver),
                     extra=extra,
                 )
             )

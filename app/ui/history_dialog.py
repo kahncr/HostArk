@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from app.config import UNKNOWN_WHM_VERSION
 from app.i18n import tr, translate_status
 from app.models import BackupStatus
 from app.security.validators import format_bytes, format_duration
@@ -34,7 +35,7 @@ class HistoryDialog(QDialog):
         self.db = db
         self.server_id = server_id
         self.setWindowTitle(tr("hist_title"))
-        self.resize(1040, 560)
+        self.resize(1120, 560)
         self._build_ui()
         self._load_history()
 
@@ -61,11 +62,12 @@ class HistoryDialog(QDialog):
         top.addWidget(self.open_folder_btn)
         layout.addLayout(top)
 
-        self.table = QTableWidget(0, 9)
+        self.table = QTableWidget(0, 10)
         self.table.setHorizontalHeaderLabels(
             [
                 tr("hist_col_date"),
                 tr("hist_col_server"),
+                tr("hist_col_whm_version"),
                 tr("hist_col_domain"),
                 tr("hist_col_user"),
                 tr("hist_col_scope"),
@@ -84,13 +86,14 @@ class HistoryDialog(QDialog):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(8, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(8, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(9, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.table, 1)
 
         bottom = QHBoxLayout()
@@ -112,9 +115,17 @@ class HistoryDialog(QDialog):
             date_item.setData(Qt.ItemDataRole.UserRole, rec.backup_path)
             self.table.setItem(row_idx, 0, date_item)
             self.table.setItem(row_idx, 1, QTableWidgetItem(rec.server_name))
-            self.table.setItem(row_idx, 2, QTableWidgetItem(rec.domain))
-            self.table.setItem(row_idx, 3, QTableWidgetItem(rec.username))
-            self.table.setItem(row_idx, 4, QTableWidgetItem(rec.scope))
+
+            ver_text = rec.whm_version or UNKNOWN_WHM_VERSION
+            ver_item = QTableWidgetItem(ver_text)
+            ver_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            if ver_text == UNKNOWN_WHM_VERSION:
+                ver_item.setForeground(QColor("#8B949E"))
+            self.table.setItem(row_idx, 2, ver_item)
+
+            self.table.setItem(row_idx, 3, QTableWidgetItem(rec.domain))
+            self.table.setItem(row_idx, 4, QTableWidgetItem(rec.username))
+            self.table.setItem(row_idx, 5, QTableWidgetItem(rec.scope))
 
             status_item = QTableWidgetItem(translate_status(rec.status))
             if rec.status == BackupStatus.COMPLETED.value:
@@ -123,22 +134,22 @@ class HistoryDialog(QDialog):
                 status_item.setForeground(QColor("#F85149"))
             else:
                 status_item.setForeground(QColor("#D29922"))
-            self.table.setItem(row_idx, 5, status_item)
+            self.table.setItem(row_idx, 6, status_item)
 
             size_item = QTableWidgetItem(format_bytes(rec.bytes_downloaded))
             size_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            self.table.setItem(row_idx, 6, size_item)
+            self.table.setItem(row_idx, 7, size_item)
 
             db_item = QTableWidgetItem(str(rec.database_count))
             db_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.table.setItem(row_idx, 7, db_item)
+            self.table.setItem(row_idx, 8, db_item)
 
             detail = format_duration(rec.duration_seconds)
             if rec.error_message:
                 detail = f"{detail} | {rec.error_message}"
             detail_item = QTableWidgetItem(detail)
             detail_item.setToolTip(rec.error_message or rec.backup_path)
-            self.table.setItem(row_idx, 8, detail_item)
+            self.table.setItem(row_idx, 9, detail_item)
 
         self.count_label.setText(tr("hist_count", count=len(records)))
 

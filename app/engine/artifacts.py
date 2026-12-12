@@ -13,7 +13,7 @@ from typing import Any
 from app.config import APP_NAME, APP_VERSION
 from app.models import BackupMode, BackupScope, SiteBackupResult
 from app.security.logging_utils import redact_secrets
-from app.security.validators import ensure_within_directory, write_checksums_file
+from app.security.validators import ensure_within_directory, normalize_whm_version, write_checksums_file
 
 INTEGRITY_DISCLAIMER_EN = (
     "Passing SHA-256 verification confirms that backup files have not been corrupted or "
@@ -120,6 +120,7 @@ def write_backup_artifacts(
             "domain": result.site.domain,
             "cpanel_username": result.site.username,
             "whm_host": server_host,
+            "whm_cpanel_version": normalize_whm_version(result.whm_version),
         },
         "backup": backup_section,
         "checksum_file": checksum_path.name,
@@ -178,6 +179,7 @@ def _render_website_restore_guide(
 ) -> str:
     domain = result.site.domain
     username = result.site.username
+    whm_ver = normalize_whm_version(result.whm_version)
     sql_names = [f["path"] for f in manifest_files if f["type"] == "mysql_dump"]
     has_pub = any(f["type"] == "public_html_archive" for f in manifest_files)
 
@@ -197,6 +199,7 @@ def _render_website_restore_guide(
         f"Mode      : Website Backup (public_html + SQL)\n"
         f"Domain    : {domain}\n"
         f"cPanel    : {username}\n"
+        f"WHM/cPanel: {whm_ver}\n"
         f"Created   : {result.finished_at}\n"
         f"Scope     : {scope.label}\n"
         f"public_html.zip: {'YES' if has_pub else 'NO'}\n"
@@ -225,6 +228,7 @@ def _render_full_backup_restore_guide(
 ) -> str:
     domain = result.site.domain
     username = result.site.username
+    whm_ver = normalize_whm_version(result.whm_version)
     archive_name = manifest_files[0]["path"] if manifest_files else Path(result.full_backup_archive).name
 
     return (
@@ -236,6 +240,7 @@ def _render_full_backup_restore_guide(
         f"Mode      : Full cPanel Account Backup (.tar.gz)\n"
         f"Domain    : {domain}\n"
         f"cPanel    : {username}\n"
+        f"WHM/cPanel: {whm_ver}\n"
         f"Created   : {result.finished_at}\n"
         f"Archive   : {archive_name}\n"
         f"Auto-Restore: NOT PERFORMED (Manual / Guided Restore Only)\n\n"

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.api.ssh_client import fetch_server_host_key, save_trusted_host_key
-from app.config import DEFAULT_CPANEL_PORT, DEFAULT_SSH_PORT, DEFAULT_WHM_PORT
+from app.config import DEFAULT_CPANEL_PORT, DEFAULT_SSH_PORT, DEFAULT_WHM_PORT, UNKNOWN_WHM_VERSION
 from app.engine.workers import ServerTestWorker
 from app.i18n import tr
 from app.models import PrivilegeInfo, ServerConfig, TransportMode
@@ -337,7 +337,7 @@ class ServerDialog(QDialog):
         active_count = sum(1 for v in privs.privileges.values() if v)
         lines = [
             tr("srv_test_ok_header"),
-            tr("srv_test_ok_server", hostname=privs.hostname, version=privs.whm_version or tr("role_unknown")),
+            tr("srv_test_ok_server", hostname=privs.hostname, version=privs.whm_version or UNKNOWN_WHM_VERSION),
             tr("srv_test_ok_role", role=privs.role_label, username=privs.username, acl_count=active_count),
         ]
         if privs.missing_required_acls:

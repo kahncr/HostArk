@@ -41,6 +41,7 @@ from app.config import (
     MAX_SITE_DELAY_SECONDS,
     MIN_CONCURRENCY,
     MIN_SITE_DELAY_SECONDS,
+    UNKNOWN_WHM_VERSION,
     get_default_backup_dir,
 )
 from app.engine.workers import BackupRunWorker, ServerTestWorker, SiteFetchWorker
@@ -624,6 +625,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_connection_badge_text(self) -> None:
         if self._current_privs is not None:
+            ver = self._current_privs.whm_version or UNKNOWN_WHM_VERSION
             if self._current_privs.missing_required_acls:
                 self._set_connection_badge(
                     tr("badge_missing_privs", role=self._current_privs.role_label),
@@ -631,7 +633,7 @@ class MainWindow(QMainWindow):
                 )
             else:
                 self._set_connection_badge(
-                    tr("badge_connected", role=self._current_privs.role_label, version=self._current_privs.whm_version),
+                    tr("badge_connected", role=self._current_privs.role_label, version=ver),
                     "statusBadgeOk",
                 )
             return
@@ -821,9 +823,13 @@ class MainWindow(QMainWindow):
 
     def _on_quick_test_ok(self, privs: PrivilegeInfo, ssh_summary: str) -> None:
         self._current_privs = privs
+        ver = privs.whm_version or UNKNOWN_WHM_VERSION
         srv = self.current_server()
-        if srv and srv.id is not None:
-            self.db.update_server_test_info(srv.id, privs.role_label, privs.whm_version)
+        if srv is not None:
+            srv.detected_role = privs.role_label
+            srv.whm_version = ver
+            if srv.id is not None:
+                self.db.update_server_test_info(srv.id, privs.role_label, ver)
         active_count = sum(1 for v in privs.privileges.values() if v)
         if privs.missing_required_acls:
             self._set_connection_badge(tr("badge_missing_privs", role=privs.role_label), "statusBadgeWarn")
@@ -831,7 +837,7 @@ class MainWindow(QMainWindow):
             text = tr(
                 "conn_warn_body",
                 role=privs.role_label,
-                version=privs.whm_version,
+                version=ver,
                 acl_count=active_count,
                 missing=missing,
             )
@@ -839,7 +845,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda t=text, ti=title: QMessageBox.warning(self, ti, t))
         else:
             self._set_connection_badge(
-                tr("badge_connected", role=privs.role_label, version=privs.whm_version),
+                tr("badge_connected", role=privs.role_label, version=ver),
                 "statusBadgeOk",
             )
             msg = tr(
@@ -848,13 +854,13 @@ class MainWindow(QMainWindow):
                 role=privs.role_label,
                 username=privs.username,
                 acl_count=active_count,
-                version=privs.whm_version,
+                version=ver,
             )
             if ssh_summary:
                 msg += f"\n{ssh_summary}"
             title = tr("conn_ok_title")
             QTimer.singleShot(0, lambda m=msg, ti=title: QMessageBox.information(self, ti, m))
-        logger.info("Connection test OK: %s (%s, WHM %s, %d ACLs)", privs.hostname, privs.role_label, privs.whm_version, active_count)
+        logger.info("Connection test OK: %s (%s, WHM %s, %d ACLs)", privs.hostname, privs.role_label, ver, active_count)
         self.statusBar().showMessage(tr("status_connected", hostname=privs.hostname, role=privs.role_label))
 
     def _on_quick_test_fail(self, err: str) -> None:
@@ -894,6 +900,11 @@ class MainWindow(QMainWindow):
 
     def _on_sites_loaded(self, privs: PrivilegeInfo, sites: list[SiteInfo]) -> None:
         self._current_privs = privs
+        ver = privs.whm_version or UNKNOWN_WHM_VERSION
+        srv = self.current_server()
+        if srv is not None:
+            srv.detected_role = privs.role_label
+            srv.whm_version = ver
         self.set_sites(sites)
 
         if privs.missing_required_acls:
@@ -901,11 +912,11 @@ class MainWindow(QMainWindow):
             logger.warning("Missing WHM ACLs detected: %s", ", ".join(privs.missing_required_acls))
         else:
             self._set_connection_badge(
-                tr("badge_connected", role=privs.role_label, version=privs.whm_version),
+                tr("badge_connected", role=privs.role_label, version=ver),
                 "statusBadgeOk",
             )
 
-        logger.info("Loaded %d accessible sites (%s).", len(sites), privs.role_label)
+        logger.info("Loaded %d accessible sites (%s, WHM %s).", len(sites), privs.role_label, ver)
         self.statusBar().showMessage(tr("status_sites_listed", count=len(sites), hostname=privs.hostname))
 
     def _on_sites_failed(self, err: str) -> None:

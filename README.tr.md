@@ -77,6 +77,41 @@ Backups/
 
 ---
 
+## Compatibility & Tested Environments
+
+HostArk, **gerçek sunucu testleri** ile **otomatik mock (simülasyon) testlerini** birbirinden kesin olarak ayırır. Gerçek ortamda doğrulanmamış WHM/cPanel sürümleri veya sunucu yapılandırmaları destekleniyor ya da doğrulanmış olarak gösterilmez.
+
+### Gerçek Ortamda Test Edilen Ortamlar
+
+| WHM / cPanel Sürümü | Hesap Türü | Bağlantı Yöntemi | Doğrulanan Yedekleme Modu | Test Türü |
+| --- | --- | --- | --- | --- |
+| `11.134.x` (`WHM 134`) | `Reseller` | `WHM API 1 + cPanel UAPI / SSO` (`HTTPS`, zorunlu TLS) | `Website Backup` (`public_html` + SQL) | **Gerçek sunucu testi** |
+
+### Otomatik Mock Test Kapsamı
+
+Aşağıdaki senaryolar **yalnızca yerel HTTP mock sunucuları (`httpx.MockTransport`) ve çevrimdışı test stub'ları ile** doğrulanmıştır; **gerçek üretim sunucularında test edilmemiştir**:
+
+| Senaryo / Simüle Edilen Sürüm | Simüle Edilen Hesap / Mod | Test Türü | Açıklama |
+| --- | --- | --- | --- |
+| `11.124.0.10`, `11.134.0.78`, build ekli sürümler | `Reseller` ve `Root` (`Website Backup`) | Otomatik mock testi | Sürüm ayrıştırma, yetki tespiti ve yedekleme akışını doğrular |
+| `Unknown` geri dönüşü (`404`, HTTP hatası, zaman aşımı, bozuk JSON) | `Reseller` (`Website Backup`) | Otomatik mock testi | Uygulamanın çökmeden `Unknown` kaydettiğini doğrular |
+| Full cPanel Account Backup (`.tar.gz`) | Mock `Reseller` ve `Root` (`cPanel UAPI`) | Otomatik mock testi | Tamamlanma kontrolü, sahiplik doğrulaması, SHA-256 ve temizlik |
+| SSH fallback ve SQL sıkıştırma | Yerel SSH mock / yerel `.sql.gz` | Otomatik mock testi | Yol doğrulama, `.sql.gz` başlığı ve manifest üretimini doğrular |
+
+### Test Edilmemiş Sürümler ve Doğrulama Politikası
+
+- **Test edilmemiş WHM/cPanel sürümleri** (ör. `11.110`, `11.118`, `11.120`, `11.126` veya gelecek sürümler) gerçek ortamda test edilmediği sürece **doğrulanmış veya destekleniyor olarak gösterilmez**.
+- **Gerçek sunucuda henüz test edilmeyenler:** `Root` WHM hesapları, `SSH + WHM API` taşıma modu ve canlı `Full Account Backup (.tar.gz)` akışı yalnızca otomatik mock testlerinde çalıştırılmıştır; gerçek barındırma ortamında doğrulanmamıştır.
+- Dokümantasyonda veya testlerde hiçbir gerçek sunucu adresi, IP, müşteri domaini ya da kimlik bilgisi yer almaz.
+
+### Otomatik Sürüm Tespiti ve `Unknown` Geri Dönüşü
+
+- HostArk; bağlantı testi, site listeleme ve yedekleme başlatma sırasında WHM API 1 (`/json-api/version`) üzerinden WHM/cPanel sürümünü otomatik tespit eder.
+- Tespit edilen sürüm SQLite yedekleme geçmişine (`backup_runs` ve `site_backups`), `backup_manifest.json` (`site.whm_cpanel_version`), `RESTORE.txt` dosyasına ve Geçmiş penceresine kaydedilir.
+- Sürüm tespiti ağ hatası, zaman aşımı, yetki kısıtı veya beklenmeyen yanıt nedeniyle başarısız olursa uygulama çökmez ve sürüm bilgisini güvenli biçimde `Unknown` olarak kaydeder.
+
+---
+
 ## Kurulum ve Çalıştırma
 
 ### Windows (PowerShell)

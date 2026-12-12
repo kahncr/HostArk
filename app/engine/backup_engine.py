@@ -68,6 +68,7 @@ from app.config import (
     MAX_SITE_DELAY_SECONDS,
     MIN_CONCURRENCY,
     MIN_SITE_DELAY_SECONDS,
+    UNKNOWN_WHM_VERSION,
 )
 from app.engine.artifacts import write_backup_artifacts
 from app.models import (
@@ -84,6 +85,7 @@ from app.security.logging_utils import redact_secrets
 from app.security.validators import (
     ensure_within_directory,
     format_bytes,
+    normalize_whm_version,
     parse_disk_usage_mb,
     safe_local_filename,
     validate_cpanel_username,
@@ -287,8 +289,23 @@ class BackupEngine:
         target_dir = target_dir.expanduser().resolve()
         target_dir.mkdir(parents=True, exist_ok=True)
 
+        detected_whm_version = UNKNOWN_WHM_VERSION
+        if not cancel.is_set():
+            try:
+                with self._new_whm_client() as whm:
+                    detected_whm_version = whm.get_whm_version()
+            except Exception as exc:
+                logger.warning(
+                    "Yedekleme başlangıcında WHM/cPanel sürüm tespiti başarısız oldu (%s): %s",
+                    self.server.host,
+                    redact_secrets(str(exc)),
+                )
+                detected_whm_version = UNKNOWN_WHM_VERSION
+
         run_id: int | None = None
         if self.db is not None:
+            if self.server.id is not None:
+                self.db.update_server_version(self.server.id, detected_whm_version)
             run_id = self.db.create_backup_run(
                 server_id=self.server.id,
                 server_name=self.server.name,
@@ -296,12 +313,14 @@ class BackupEngine:
                 concurrency=workers,
                 target_dir=str(target_dir),
                 total_sites=len(sites),
+                whm_version=detected_whm_version,
             )
 
         logger.info(
-            "Toplu yedekleme başlatıldı: %d site | Kapsam: %s | Eş zamanlılık: %d | Site arası bekleme: %.1f sn | Hedef: %s",
+            "Toplu yedekleme başlatıldı: %d site | Kapsam: %s | WHM/cPanel: %s | Eş zamanlılık: %d | Site arası bekleme: %.1f sn | Hedef: %s",
             len(sites),
             scope.label,
+            detected_whm_version,
             workers,
             delay_sec,
             target_dir,
@@ -377,6 +396,7 @@ class BackupEngine:
                         return SiteBackupResult(
                             site=site,
                             status=BackupStatus.CANCELLED,
+                            whm_version=detected_whm_version,
                             started_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                             finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                             error_message="Bekleme sırasında kullanıcı tarafından durduruldu.",
@@ -387,6 +407,7 @@ class BackupEngine:
                 scope,
                 cancel,
                 emit_progress,
+                whm_version=detected_whm_version,
             )
 
         for site in sites:
@@ -405,6 +426,7 @@ class BackupEngine:
                     res = SiteBackupResult(
                         site=site,
                         status=BackupStatus.FAILED,
+                        whm_version=detected_whm_version,
                         error_message=err_msg,
                         started_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                         finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -470,14 +492,17 @@ class BackupEngine:
         scope: BackupScope,
         cancel_event: threading.Event,
         emit_progress: Callable[[SiteInfo, BackupStatus, int, str, int], None],
+        whm_version: str = UNKNOWN_WHM_VERSION,
     ) -> SiteBackupResult:
         started_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         t0 = time.monotonic()
+        resolved_version = normalize_whm_version(whm_version)
 
         if cancel_event.is_set():
             return SiteBackupResult(
                 site=site,
                 status=BackupStatus.CANCELLED,
+                whm_version=resolved_version,
                 started_at=started_str,
                 finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 error_message="Başlamadan önce durduruldu.",
@@ -492,6 +517,7 @@ class BackupEngine:
             backup_mode=scope.mode,
             backup_dir=str(site_dir),
             started_at=started_str,
+            whm_version=resolved_version,
         )
 
         # Progress budget allocation
@@ -756,6 +782,8 @@ class BackupEngine:
         # 1) Verify WHM privileges (Root or authorized Reseller) & account `backup` feature
         emit_progress(site, BackupStatus.RUNNING, 4, "Yetki ve özellik kontrolü yapılıyor", 0)
         privs = whm.get_privileges()
+        if result.whm_version == UNKNOWN_WHM_VERSION and privs.whm_version != UNKNOWN_WHM_VERSION:
+            result.whm_version = normalize_whm_version(privs.whm_version)
         if not privs.is_root:
             missing: list[str] = []
             if not privs.can_run_cpanel_api:
