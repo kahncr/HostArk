@@ -172,5 +172,6 @@ jobs:
           gh release create "${RELEASE_TAG}" \
             release_assets/*.zip \
             release_assets/SHA256SUMS.txt \
+            --repo "${GITHUB_REPOSITORY}" \
             --title "HostArk ${RELEASE_TAG}" \
             --generate-notes
