@@ -933,20 +933,10 @@ def test_l03_ssh_python_fallback_preserves_symlinks_without_dereferencing_and_do
     assert "unsigned" in (root_dir / "README.md").read_text(encoding="utf-8").lower()
     assert "İmzasız" in (root_dir / "README.tr.md").read_text(encoding="utf-8")
 
-    # Exercise exact Python zip fallback behavior on symlinked external file & symlinked directory
-    secret_outside = tmp_path / "outside_secret.txt"
-    secret_outside.write_text("TOP_SECRET_OUTSIDE_CONTENT", encoding="utf-8")
-    outside_dir = tmp_path / "outside_dir"
-    outside_dir.mkdir()
-    (outside_dir / "secret_in_dir.txt").write_text("SHOULD_NOT_FOLLOW", encoding="utf-8")
-
-    home = tmp_path / "home"
-    pub = home / "public_html"
-    pub.mkdir(parents=True)
-    (pub / "index.php").write_text("<?php echo 'ok'; ?>", encoding="utf-8")
-    (pub / "link_secret").symlink_to(secret_outside)
-    (pub / "link_dir").symlink_to(outside_dir, target_is_directory=True)
+    # Exercise exact Python zip fallback command generation using POSIX remote server paths
     out_zip = tmp_path / "whmbkp_tmp_20261211_140000_abcd1234.zip"
+    remote_home = "/home/demo"
+    remote_tmp = "/tmp/whmbkp.testtmp01"
 
     captured_cmd: list[str] = []
     fake_client = MagicMock(spec=paramiko.SSHClient)
@@ -958,11 +948,9 @@ def test_l03_ssh_python_fallback_preserves_symlinks_without_dereferencing_and_do
         st.channel.exit_status_ready.return_value = True
         st.channel.recv_exit_status.return_value = 0
         if "getent passwd" in cmd:
-            st.read.side_effect = [f"{home}\n".encode("utf-8"), b""]
+            st.read.side_effect = [f"{remote_home}\n".encode("utf-8"), b""]
         elif "mktemp -d" in cmd:
-            tmp_d = tmp_path / "whmbkp.testtmp01"
-            tmp_d.mkdir(exist_ok=True)
-            st.read.side_effect = [f"{tmp_d}\n".encode("utf-8"), b""]
+            st.read.side_effect = [f"{remote_tmp}\n".encode("utf-8"), b""]
         else:
             st.read.side_effect = [b"", b""]
         err = MagicMock()
@@ -977,7 +965,7 @@ def test_l03_ssh_python_fallback_preserves_symlinks_without_dereferencing_and_do
 
     ssh = SSHBackupClient(ServerConfig(id=1, name="SSH", host="whm.example.com", username="root", ssh_enabled=True))
     ssh._client = fake_client
-    ssh.backup_public_html("demo", str(home), out_zip.name, tmp_path / "dl.part")
+    ssh.backup_public_html("demo", remote_home, out_zip.name, tmp_path / "dl.part")
 
     compress_cmd = next(c for c in captured_cmd if "python3 -c" in c)
     # Extract the shlex-quoted Python snippet from `nice -n 19 python3 -c '<script>' <src> <dst>`
@@ -987,25 +975,45 @@ def test_l03_ssh_python_fallback_preserves_symlinks_without_dereferencing_and_do
     py_idx = tokens.index("python3") + 2
     assert tokens[py_idx - 1] == "-c"
     py_script = tokens[py_idx]
-    proc = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", py_script, str(pub), str(out_zip)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert proc.returncode == 0
+    assert "os.path.islink" in py_script
+    assert "os.readlink" in py_script
+    assert "stat.S_IFLNK" in py_script
+    assert "followlinks=False" in py_script
 
-    with zipfile.ZipFile(out_zip, "r") as zf:
-        raw_blob = out_zip.read_bytes()
-        assert b"TOP_SECRET_OUTSIDE_CONTENT" not in raw_blob
-        assert b"SHOULD_NOT_FOLLOW" not in raw_blob
-        names = set(zf.namelist())
-        assert "public_html/index.php" in names
-        assert "public_html/link_secret" in names
-        assert "public_html/link_dir" in names
-        link_info = zf.getinfo("public_html/link_secret")
-        assert stat.S_ISLNK(link_info.external_attr >> 16)
-        assert zf.read("public_html/link_secret").decode("utf-8") == str(secret_outside)
+    # Execute extracted script on POSIX against real symlinks to verify non-dereferencing behavior
+    if os.name == "posix":
+        secret_outside = tmp_path / "outside_secret.txt"
+        secret_outside.write_text("TOP_SECRET_OUTSIDE_CONTENT", encoding="utf-8")
+        outside_dir = tmp_path / "outside_dir"
+        outside_dir.mkdir()
+        (outside_dir / "secret_in_dir.txt").write_text("SHOULD_NOT_FOLLOW", encoding="utf-8")
+
+        home = tmp_path / "home"
+        pub = home / "public_html"
+        pub.mkdir(parents=True)
+        (pub / "index.php").write_text("<?php echo 'ok'; ?>", encoding="utf-8")
+        (pub / "link_secret").symlink_to(secret_outside)
+        (pub / "link_dir").symlink_to(outside_dir, target_is_directory=True)
+
+        proc = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", py_script, str(pub), str(out_zip)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0
+
+        with zipfile.ZipFile(out_zip, "r") as zf:
+            raw_blob = out_zip.read_bytes()
+            assert b"TOP_SECRET_OUTSIDE_CONTENT" not in raw_blob
+            assert b"SHOULD_NOT_FOLLOW" not in raw_blob
+            names = set(zf.namelist())
+            assert "public_html/index.php" in names
+            assert "public_html/link_secret" in names
+            assert "public_html/link_dir" in names
+            link_info = zf.getinfo("public_html/link_secret")
+            assert stat.S_ISLNK(link_info.external_attr >> 16)
+            assert zf.read("public_html/link_secret").decode("utf-8") == str(secret_outside)
 
 
 # ---------------------------------------------------------------------------

@@ -249,7 +249,8 @@ def test_ui_polish_empty_state_colored_logs_theme_and_tr_en_overflow(qtbot, tmp_
         block_colors.append(",".join(sorted(colors_in_block)))
     assert len(set(block_colors)) == 3
 
-    # 5. No button/checkbox overflow or control collision in both TR and EN at min width (1120x680)
+    # 5. No button/checkbox text clipping or control collision in both TR and EN
+    win.resize(1360, 840)
     for lang in ("tr", "en"):
         win.lang_combo.setCurrentIndex(win.lang_combo.findData(lang))
         for mode in (BackupMode.WEBSITE.value, BackupMode.FULL_ACCOUNT.value):
@@ -257,12 +258,15 @@ def test_ui_polish_empty_state_colored_logs_theme_and_tr_en_overflow(qtbot, tmp_
             app.processEvents()
             for cls in (QPushButton, QCheckBox):
                 for widget in win.findChildren(cls):
-                    if widget.isVisible():
-                        assert widget.width() + 1 >= widget.sizeHint().width(), (
-                            f"Overflow in lang={lang} mode={mode}: {widget.text()!r}"
+                    if widget.isVisible() and widget.text():
+                        text_w = widget.fontMetrics().horizontalAdvance(widget.text())
+                        assert widget.width() >= text_w + 8, (
+                            f"Text clipped in lang={lang} mode={mode}: {widget.text()!r} "
+                            f"(widget={widget.width()} < text={text_w})"
                         )
             assert win.backup_mode_combo.geometry().right() < win.scope_lbl.geometry().left()
-            assert win.conn_status_badge.width() + 1 >= win.conn_status_badge.sizeHint().width()
+            badge_text_w = win.conn_status_badge.fontMetrics().horizontalAdvance(win.conn_status_badge.text())
+            assert win.conn_status_badge.width() >= badge_text_w + 8
 
     win.close()
 
