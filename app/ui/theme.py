@@ -8,9 +8,10 @@ Windows/macOS high-DPI typography.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QProxyStyle,
@@ -671,8 +672,26 @@ def _build_dark_palette() -> QPalette:
     return palette
 
 
+def get_app_icon() -> QIcon:
+    """Load the bundled HostArk application icon (works from source and PyInstaller bundles)."""
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "app" / "ui" / "assets" / "hostark.png")
+    candidates.append(Path(__file__).resolve().parent / "assets" / "hostark.png")
+    for candidate in candidates:
+        if candidate.is_file():
+            icon = QIcon(str(candidate))
+            if not icon.isNull():
+                return icon
+    return QIcon()
+
+
 def apply_app_theme(app: QApplication) -> None:
-    """Apply the HiDPI vector console style, dark palette, and QSS stylesheet."""
+    """Apply the HiDPI vector console style, dark palette, window icon, and QSS stylesheet."""
     app.setStyle(DesktopConsoleStyle())
     app.setPalette(_build_dark_palette())
+    icon = get_app_icon()
+    if not icon.isNull():
+        app.setWindowIcon(icon)
     app.setStyleSheet(DARK_STYLESHEET)

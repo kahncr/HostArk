@@ -1,8 +1,25 @@
-# HostArk
+<p align="center">
+  <img src="app/ui/assets/hostark.png" alt="HostArk Logo" width="84" />
+</p>
 
-**HostArk** is a cross-platform open-source desktop application (Python 3 + PySide6) for securely backing up multiple cPanel websites and accounts from WHM without logging into each cPanel account manually.
+<h1 align="center">HostArk</h1>
 
-[Türkçe Dokümantasyon (README.tr.md)](README.tr.md) · [Security Policy](SECURITY.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+<p align="center">
+  A cross-platform open-source desktop application (Python 3 + PySide6) for securely backing up multiple cPanel websites and accounts from WHM without logging into each cPanel account manually.
+</p>
+
+<p align="center">
+  <a href="https://github.com/kahncr/HostArk/releases">Releases</a> ·
+  <a href="README.tr.md">Türkçe Dokümantasyon</a> ·
+  <a href="SECURITY.md">Security Policy</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-en.png" alt="HostArk Desktop Console" width="100%" />
+</p>
 
 ---
 
@@ -136,7 +153,7 @@ pyinstaller --noconfirm --clean build/hostark.spec
 # Output: dist/HostArk.app
 ```
 
-> **Unsigned Bundle Note (macOS):** Community/CI-built `.app` bundles are unsigned (not notarized with an Apple Developer ID), so macOS Gatekeeper may warn on first launch. Verify checksums against `SHA256SUMS.txt` or build locally from source.
+> **Unsigned Bundle Note (macOS):** Community/CI-built `.app` bundles are unsigned (not notarized with an Apple Developer ID), so macOS Gatekeeper warns on first launch. Verify checksums against `SHA256SUMS.txt`, then open via **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine HostArk.app` once.
 
 ---
 

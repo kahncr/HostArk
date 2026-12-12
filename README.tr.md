@@ -1,8 +1,25 @@
-# HostArk (Türkçe Dokümantasyon)
+<p align="center">
+  <img src="app/ui/assets/hostark.png" alt="HostArk Logo" width="84" />
+</p>
 
-**HostArk**, WHM üzerinden yetkili olduğunuz çok sayıda cPanel web sitesini ve hesabını tek tek cPanel'e giriş yapmadan güvenli, doğrulanmış ve hızlı şekilde bilgisayarınıza yedekleyen açık kaynaklı, çapraz platform (Windows / macOS / Linux) masaüstü uygulamasıdır.
+<h1 align="center">HostArk</h1>
 
-[English Documentation (README.md)](README.md) · [Güvenlik Politikası](SECURITY.md) · [Yol Haritası](ROADMAP.md) · [Değişiklik Geçmişi](CHANGELOG.md) · [Katkı Rehberi](CONTRIBUTING.md)
+<p align="center">
+  WHM üzerinden yetkili olduğunuz çok sayıda cPanel web sitesini ve hesabını tek tek cPanel'e giriş yapmadan güvenli, doğrulanmış ve hızlı şekilde bilgisayarınıza yedekleyen açık kaynaklı, çapraz platform (Windows / macOS / Linux) masaüstü uygulamasıdır.
+</p>
+
+<p align="center">
+  <a href="https://github.com/kahncr/HostArk/releases">Sürümler (Releases)</a> ·
+  <a href="README.md">English Documentation</a> ·
+  <a href="SECURITY.md">Güvenlik Politikası</a> ·
+  <a href="ROADMAP.md">Yol Haritası</a> ·
+  <a href="CHANGELOG.md">Değişiklik Geçmişi</a> ·
+  <a href="CONTRIBUTING.md">Katkı Rehberi</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-tr.png" alt="HostArk Masaüstü Arayüzü" width="100%" />
+</p>
 
 ---
 
@@ -103,7 +120,7 @@ pyinstaller --noconfirm --clean build/hostark.spec
 # Çıktı: dist/HostArk.app
 ```
 
-> **İmzasız Paket Notu (macOS):** Derlenen `.app` paketi Apple Developer ID ile imzalanmadığı/notarize edilmediği için ilk açılışta macOS Gatekeeper uyarısı verebilir. `SHA256SUMS.txt` ile doğrulama yapın veya kaynak koddan çalıştırın.
+> **İmzasız Paket Notu (macOS):** Derlenen `.app` paketi Apple Developer ID ile imzalanmadığı/notarize edilmediği için ilk açılışta macOS Gatekeeper uyarısı verir. `SHA256SUMS.txt` ile doğruladıktan sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullanabilir veya bir kez `xattr -dr com.apple.quarantine HostArk.app` komutunu çalıştırabilirsiniz.
 
 ---
 

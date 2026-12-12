@@ -182,13 +182,14 @@ def test_queued_worker_delivers_payload_safely_on_main_thread(qtbot) -> None:
 def test_ui_polish_empty_state_colored_logs_theme_and_tr_en_overflow(qtbot, tmp_path: Path) -> None:
     from PySide6.QtWidgets import QApplication, QCheckBox, QPushButton, QStyle
 
-    from app.ui.theme import DARK_STYLESHEET, DesktopConsoleStyle, apply_app_theme
+    from app.ui.theme import DARK_STYLESHEET, DesktopConsoleStyle, apply_app_theme, get_app_icon
 
     app = QApplication.instance()
     assert app is not None
     apply_app_theme(app)
     assert app.styleSheet() == DARK_STYLESHEET
     assert DesktopConsoleStyle().pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth) == 16
+    assert not get_app_icon().isNull()
 
     db = DatabaseRepository(tmp_path / "polish.db")
     creds = _MemoryCredentials()

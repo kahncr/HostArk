@@ -9,6 +9,10 @@ project_root = Path(SPECPATH).parent
 
 datas = []
 datas += collect_data_files("certifi")
+datas += [(str(project_root / "app" / "ui" / "assets"), "app/ui/assets")]
+
+ico_path = project_root / "app" / "ui" / "assets" / "hostark.ico"
+icns_path = project_root / "app" / "ui" / "assets" / "hostark.icns"
 
 hiddenimports = [
     "keyring.backends",
@@ -45,6 +49,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="HostArk",
+    icon=str(ico_path) if ico_path.exists() else None,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -66,6 +71,7 @@ if sys.platform == "darwin":
     app = BUNDLE(
         coll,
         name="HostArk.app",
+        icon=str(icns_path) if icns_path.exists() else None,
         bundle_identifier="com.hostark.app",
         info_plist={
             "CFBundleShortVersionString": "1.0.0",
